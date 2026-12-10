@@ -9,7 +9,7 @@
 <body>
   <iframe id="kcdApp" allow="fullscreen" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>
   <script>
-    const appUrl = 'https://script.google.com/macros/s/AKfycbzB-DpjFmoGNPZw2t5_NiDLliWqvJhgcgd9FdiMGFHy4i0PJn2IjtgA3EqQDwTqbaY2/exec';
+    const appUrl = 'https://script.google.com/macros/s/AKfycbwfAB3FkFsQuMfuHw-s2tJRpOU3VoJwW6pM1563S0gFmiOcZ7Kc89MAyICevUPrFoP2/exec';
     const page = new URLSearchParams(location.search).get('page') === 'counter' ? 'counter' : 'kitchen';
     document.getElementById('kcdApp').src = appUrl + '?page=' + page;
   </script>
