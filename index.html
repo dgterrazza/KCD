@@ -1,29 +1,198 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
   <meta charset="utf-8">
+  <title>D&G Terrazza Kitchen</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>D&amp;G Terrazza KCD</title>
   <style>
-    html, body { margin:0; height:100%; background:#111; font-family:system-ui, sans-serif; }
-    body { display:flex; flex-direction:column; }
-    nav { display:flex; gap:8px; padding:6px 10px; background:#000; }
-    nav a { color:#fff; text-decoration:none; padding:6px 16px; border-radius:6px; background:#333; font-size:14px; }
-    nav a.on { background:#1565c0; }
-    iframe { flex:1; width:100%; border:0; }
+    :root { --bg:#111; --card:#1e1e1e; --text:#f2f2f2; --ok:#2e7d32; --warn:#f9a825; --late:#c62828; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; background:#000; position:sticky; top:0; z-index:5; }
+    header span { font-size:14px; opacity:.7; }
+    .right { display:flex; gap:8px; align-items:center; }
+    #switch { background:#1565c0; color:#fff; text-decoration:none; padding:8px 14px; border-radius:6px; font-size:14px; visibility:hidden; }
+    #sound { background:#333; color:#fff; border:0; padding:8px 14px; border-radius:6px; font-size:14px; }
+    #grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; padding:12px; }
+    .card { background:var(--card); border-radius:10px; overflow:hidden; border-top:10px solid var(--ok); display:flex; flex-direction:column; }
+    .card.warn { border-top-color:var(--warn); }
+    .card.late { border-top-color:var(--late); }
+    .head { display:flex; justify-content:space-between; padding:10px 12px; font-weight:700; font-size:18px; }
+    .timer { font-variant-numeric:tabular-nums; }
+    .tag { padding:0 12px 6px; font-size:13px; opacity:.8; text-transform:uppercase; }
+    .srv { margin:0 12px 8px; background:var(--warn); color:#000; font-weight:800; font-size:26px; padding:4px 10px; border-radius:6px; text-align:center; }
+    .items { padding:4px 12px 10px; flex:1; }
+    .item { padding:6px 0; border-bottom:1px solid #333; font-size:17px; }
+    .item b { color:#8ec5ff; margin-right:6px; }
+    .line { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    .box { display:inline-block; width:22px; height:22px; border:2px solid #8ec5ff; border-radius:4px; margin-right:8px; vertical-align:-3px; text-align:center; line-height:18px; font-size:16px; }
+    .line.checked .box { background:var(--ok); border-color:var(--ok); }
+    .line.checked .item, .line.checked .mod, .line.checked .inote { text-decoration:line-through; opacity:.45; }
+    .mod, .inote { font-size:14px; opacity:.8; margin-left:24px; }
+    .inote { color:var(--warn); }
+    .note { padding:8px 12px; background:#3a2f00; color:#ffe082; font-size:14px; }
+    button.done { border:0; background:var(--ok); color:#fff; font-size:18px; padding:14px; cursor:pointer; }
+    button.done:disabled { background:#333; color:#888; cursor:not-allowed; font-size:15px; }
+    #empty { text-align:center; padding:60px; opacity:.5; font-size:20px; display:none; }
   </style>
 </head>
 <body>
-  <nav>
-    <a id="k" href="?page=kitchen">Kitchen</a>
-    <a id="c" href="?page=counter">Counter</a>
-  </nav>
-  <iframe id="kcdApp" allow="fullscreen; autoplay"></iframe>
-  <script>
-    const appUrl = 'https://script.google.com/macros/s/AKfycbwfAB3FkFsQuMfuHw-s2tJRpOU3VoJwW6pM1563S0gFmiOcZ7Kc89MAyICevUPrFoP2/exec';
-    const page = new URLSearchParams(location.search).get('page') === 'counter' ? 'counter' : 'kitchen';
-    document.getElementById(page === 'counter' ? 'c' : 'k').className = 'on';
-    document.getElementById('kcdApp').src = appUrl + '?page=' + page + '&embed=1';
-  </script>
+  <header>
+    <strong>D&amp;G Terrazza <span style="font-weight:400;opacity:.6;margin-left:6px;">Kitchen</span></strong>
+    <span id="status">Loading...</span>
+    <div class="right"><a id="switch" href="counter.html">Go to Counter</a><button id="sound">Enable sound</button></div>
+  </header>
+  <div id="grid"></div>
+  <div id="empty">No pending orders</div>
+
+<script src="api.js"></script>
+<script>
+  const WARN_MIN = 5, LATE_MIN = 10;   // timer colors (minutes)
+  const REFRESH_MS = 2000;             // page refresh interval
+  let loading = false, polling = false, lastPoll = 0, pollError = '', connBad = false;
+  let orders = [], checks = {}, pending = 0, known = null, soundOn = false, audioCtx = null;
+
+  document.getElementById('switch').style.visibility = 'visible';
+
+  document.getElementById('sound').onclick = function () {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    soundOn = true; this.textContent = 'Sound on'; beep();
+  };
+
+  function beep() {
+    if (!soundOn || !audioCtx) return;
+    [0, 0.25].forEach(t => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      o.frequency.value = 880; g.gain.value = 0.2;
+      o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.18);
+    });
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  function fmt(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  // Stale-response guard: a refresh that STARTED before our last tap was saved is ignored,
+  // so a tapped order can never flash back onto the screen.
+  let lastAckAt = 0;
+  function wstart() { pending++; }
+  function wend() { pending--; lastAckAt = Date.now(); }
+
+  function load() {
+    if (loading) return;
+    loading = true;
+    const startedAt = Date.now();
+    google.script.run
+      .withSuccessHandler(list => {
+        loading = false; connBad = false;
+        if (pending > 0 || startedAt < lastAckAt) return;
+        orders = list.filter(o => o.items.some(i => !i.bar)).sort((a, b) => a.created - b.created);
+        if (pending === 0) { checks = {}; orders.forEach(o => { checks[o.id] = o.checked || []; }); }
+        const ids = new Set(orders.map(o => o.id));
+        if (known !== null && orders.some(o => !known.has(o.id))) beep();
+        known = ids;
+        render();
+      })
+      .withFailureHandler(e => { loading = false; connBad = true; })
+      .getOrders();
+  }
+
+  function render() {
+    const grid = document.getElementById('grid');
+    grid.innerHTML = orders.map(o => `
+      <div class="card" id="c-${esc(o.id)}" data-created="${o.created}">
+        <div class="head"><span>#${esc(o.id)}</span><span class="timer"></span></div>
+        <div class="tag">${esc(o.dining || '')}</div>
+        ${o.servingNo ? `<div class="srv">SERVING # ${esc(o.servingNo)}</div>` : ''}
+        <div class="items">
+          ${o.items.map((i, k) => i.bar ? '' : `
+            <div class="line ${isOn(o.id, k) ? 'checked' : ''}" onclick="toggle('${esc(o.id)}', ${k})">
+              <div class="item"><span class="box">${isOn(o.id, k) ? '&#10003;' : ''}</span><b>${i.qty}x</b>${esc(i.name)}</div>
+              ${i.mods.filter(Boolean).map(m => `<div class="mod">+ ${esc(m)}</div>`).join('')}
+              ${i.note ? `<div class="inote">Note: ${esc(i.note)}</div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+        ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+        ${allTicked(o)
+          ? `<button class="done" onclick="bump('${esc(o.id)}')">DONE</button>`
+          : `<button class="done" disabled>Tick all items to finish</button>`}
+      </div>`).join('');
+    document.getElementById('empty').style.display = orders.length ? 'none' : 'block';
+    tick();
+  }
+
+  function tick() {
+    const now = Date.now();
+    document.querySelectorAll('.card').forEach(c => {
+      const age = now - Number(c.dataset.created);
+      c.querySelector('.timer').textContent = fmt(age);
+      c.classList.toggle('warn', age >= WARN_MIN * 60000 && age < LATE_MIN * 60000);
+      c.classList.toggle('late', age >= LATE_MIN * 60000);
+    });
+  }
+
+  function allTicked(o) { return o.items.every((it, k) => it.bar || isOn(o.id, k)); }
+
+  function isOn(id, k) { return (checks[id] || []).indexOf(k) !== -1; }
+
+  function toggle(id, k) {
+    const arr = checks[id] || (checks[id] = []);
+    const on = arr.indexOf(k) === -1;
+    if (on) arr.push(k); else arr.splice(arr.indexOf(k), 1);
+    render();
+    wstart();
+    google.script.run
+      .withSuccessHandler(() => { wend(); })
+      .withFailureHandler(() => { wend(); load(); })
+      .setChecked(id, k, on);
+  }
+
+  function bump(id) {
+    const o = orders.find(x => x.id === id);
+    if (!o || !allTicked(o)) return;
+    orders = orders.filter(o => o.id !== id);
+    if (known) known.delete(id);
+    render();
+    wstart();
+    google.script.run
+      .withSuccessHandler(ok => { wend(); if (!ok) load(); })
+      .withFailureHandler(() => { wend(); load(); })
+      .markDone(id);
+  }
+
+  // Ask Loyverse for new receipts in its own loop, so reading orders never waits for it
+  function poll() {
+    if (polling) return;
+    polling = true;
+    google.script.run
+      .withSuccessHandler(r => {
+        polling = false;
+        if (r) { lastPoll = r.last || lastPoll; pollError = r.error || ''; if (r.polled) load(); }
+      })
+      .withFailureHandler(() => { polling = false; connBad = true; })
+      .pollNow();
+  }
+
+  function updateStatus() {
+    const el = document.getElementById('status');
+    if (connBad) { el.textContent = 'Connection problem, retrying...'; el.style.color = '#ef5350'; return; }
+    if (pollError) { el.textContent = 'Loyverse error, retrying...'; el.style.color = '#ef5350'; return; }
+    const age = lastPoll ? Math.round((Date.now() - lastPoll) / 1000) : null;
+    el.textContent = age === null ? 'Connecting...' : 'Loyverse checked ' + age + 's ago';
+    el.style.color = (age !== null && age > 30) ? '#ef5350' : '';
+  }
+
+  load();
+  poll();
+  setInterval(load, REFRESH_MS);
+  setInterval(poll, 5000);
+  setInterval(tick, 1000);
+  setInterval(updateStatus, 1000);
+</script>
 </body>
 </html>
