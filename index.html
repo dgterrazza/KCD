@@ -1,22 +1,29 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>D&G Terrazza</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D&amp;G Terrazza KCD</title>
   <style>
-    :root { --banner: 48px; }   /* if a sliver of the banner still shows, raise this number */
-    html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
-    #frame { position: absolute; top: calc(var(--banner) * -1); left: 0; width: 100%;
-             height: calc(100% + var(--banner)); border: 0; }
+    html, body { margin:0; height:100%; background:#111; font-family:system-ui, sans-serif; }
+    body { display:flex; flex-direction:column; }
+    nav { display:flex; gap:8px; padding:6px 10px; background:#000; }
+    nav a { color:#fff; text-decoration:none; padding:6px 16px; border-radius:6px; background:#333; font-size:14px; }
+    nav a.on { background:#1565c0; }
+    iframe { flex:1; width:100%; border:0; }
   </style>
 </head>
 <body>
-  <iframe id="frame" allow="autoplay"></iframe>
-<script>
-  const APP = 'https://script.google.com/macros/s/AKfycbwfAB3FkFsQuMfuHw-s2tJRpOU3VoJwW6pM1563S0gFmiOcZ7Kc89MAyICevUPrFoP2/exec';
-  const page = new URLSearchParams(location.search).get('page');
-  document.getElementById('frame').src = APP + (page === 'counter' ? '?page=counter' : '');
-</script>
+  <nav>
+    <a id="k" href="?page=kitchen">Kitchen</a>
+    <a id="c" href="?page=counter">Counter</a>
+  </nav>
+  <iframe id="kcdApp" allow="fullscreen; autoplay"></iframe>
+  <script>
+    const appUrl = 'https://script.google.com/macros/s/AKfycbxyDYP3wGHLpP5MYvuDXsyHrzE6qH9GKPzAuehoUfwqXSxOme81A0IlJ4RMTHyXnbz2/exec';
+    const page = new URLSearchParams(location.search).get('page') === 'counter' ? 'counter' : 'kitchen';
+    document.getElementById(page === 'counter' ? 'c' : 'k').className = 'on';
+    document.getElementById('kcdApp').src = appUrl + '?page=' + page + '&embed=1';
+  </script>
 </body>
 </html>
