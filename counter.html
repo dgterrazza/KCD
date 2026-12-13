@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>D&G Terrazza Counter</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { --bg:#111; --card:#1e1e1e; --text:#f2f2f2; --ok:#2e7d32; --warn:#f9a825; --late:#c62828; --blue:#8ec5ff; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; background:#000; position:sticky; top:0; z-index:5; }
+    header span { font-size:14px; opacity:.7; }
+    .right { display:flex; gap:8px; align-items:center; }
+    #switch { background:#1565c0; color:#fff; text-decoration:none; padding:8px 14px; border-radius:6px; font-size:14px; visibility:hidden; }
+    #sound { background:#333; color:#fff; border:0; padding:8px 14px; border-radius:6px; font-size:14px; }
+    .search { display:flex; gap:8px; padding:12px; background:#181818; position:sticky; top:48px; z-index:4; }
+    #q { flex:1; font-size:26px; padding:10px 14px; border-radius:8px; border:2px solid #444; background:#000; color:#fff; }
+    #q:focus { border-color:var(--blue); outline:0; }
+    #clear { font-size:18px; padding:0 18px; border:0; border-radius:8px; background:#333; color:#fff; }
+    h2 { margin:14px 14px 0; font-size:15px; letter-spacing:.06em; text-transform:uppercase; opacity:.8; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; padding:12px; }
+    .card { background:var(--card); border-radius:10px; overflow:hidden; border-top:10px solid var(--ok); display:flex; flex-direction:column; }
+    .card.warn { border-top-color:var(--warn); }
+    .card.late { border-top-color:var(--late); }
+    .card.prep { border-top-color:#555; opacity:.8; }
+    .head { display:flex; justify-content:space-between; padding:10px 12px 0; font-weight:700; font-size:20px; }
+    .timer { font-variant-numeric:tabular-nums; }
+    .sub { padding:2px 12px 6px; font-size:13px; opacity:.8; text-transform:uppercase; }
+    .items { padding:4px 12px 10px; flex:1; }
+    .item { padding:5px 0; border-bottom:1px solid #333; font-size:16px; }
+    .item b { color:var(--blue); margin-right:6px; }
+    .mod, .inote { font-size:13px; opacity:.8; margin-left:24px; }
+    .inote { color:var(--warn); }
+    .line { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    .box { display:inline-block; width:22px; height:22px; border:2px solid var(--blue); border-radius:4px; margin-right:8px; vertical-align:-3px; text-align:center; line-height:18px; font-size:16px; }
+    .line.locked { cursor:default; }
+    .line.locked .box { border-style:dashed; border-color:#555; }
+    .cooking { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:10px; background:#444; color:#bbb; font-size:11px; font-weight:700; letter-spacing:.04em; vertical-align:2px; }
+    .line.checked .box { background:var(--ok); border-color:var(--ok); }
+    .sent { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:10px; background:#1565c0; color:#fff; font-size:11px; font-weight:700; letter-spacing:.04em; vertical-align:2px; }
+    .sent.bar { background:#7b1fa2; }
+    .prog { padding:0 12px 6px; font-size:12px; opacity:.75; }
+    .line.checked .item, .line.checked .mod, .line.checked .inote { text-decoration:line-through; opacity:.45; }
+    .note { padding:8px 12px; background:#3a2f00; color:#ffe082; font-size:14px; }
+    .srv { margin:0 12px 8px; background:var(--warn); color:#000; font-weight:800; font-size:24px; padding:4px 10px; border-radius:6px; text-align:center; }
+    .srvrow { display:flex; gap:6px; padding:0 12px 8px; }
+    .sin { flex:1; min-width:0; font-size:18px; padding:8px 10px; border-radius:6px; border:2px solid #444; background:#000; color:#fff; }
+    .srvrow button { border:0; border-radius:6px; background:#1565c0; color:#fff; font-size:15px; padding:0 14px; }
+    #flash { display:none; margin:0 12px; padding:10px 14px; background:var(--late); border-radius:8px; font-weight:600; }
+    button.serve { border:0; background:var(--ok); color:#fff; font-size:18px; padding:14px; cursor:pointer; }
+    button.wait { border:0; background:#333; color:#aaa; font-size:15px; padding:12px; }
+    .empty { padding:10px 16px 20px; opacity:.5; }
+    #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#000; border:1px solid #555; padding:12px 16px; border-radius:10px; display:none; gap:14px; align-items:center; z-index:10; }
+    #toast button { background:var(--warn); color:#000; border:0; padding:8px 14px; border-radius:6px; font-weight:700; font-size:15px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>D&amp;G Terrazza <span style="font-weight:400;opacity:.6;margin-left:6px;">Counter</span></strong>
+    <span id="status">Loading...</span>
+    <div class="right"><a id="switch" href="index.html">Go to Kitchen</a><button id="sound">Enable sound</button></div>
+  </header>
+
+  <div class="search">
+    <input id="q" type="search" inputmode="numeric" autocomplete="off" placeholder="Serving number, then Enter to serve">
+    <button id="clear">Clear</button>
+  </div>
+
+  <div id="flash"></div>
+
+  <h2 id="h-ready">Ready to serve</h2>
+  <div class="grid" id="ready"></div>
+  <div class="empty" id="e-ready" style="display:none"></div>
+
+  <h2 id="h-prep">Still in kitchen</h2>
+  <div class="grid" id="prep"></div>
+  <div class="empty" id="e-prep" style="display:none"></div>
+
+  <div id="toast"><span id="toast-text"></span><button id="undo">UNDO</button></div>
+
+<script src="api.js"></script>
+<script>
+  const WARN_MIN = 2, LATE_MIN = 5;    // minutes waiting to be served
+  const REFRESH_MS = 2000;
+  let loading = false, polling = false, lastPoll = 0, pollError = '', connBad = false;
+  let orders = [], pending = 0, knownReady = null, soundOn = false, audioCtx = null, toastTimer = null, lastServed = null, lastItems = null;
+
+  const $ = id => document.getElementById(id);
+
+  $('switch').style.visibility = 'visible';
+
+  $('sound').onclick = function () {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    soundOn = true; this.textContent = 'Sound on'; beep();
+  };
+  function beep() {
+    if (!soundOn || !audioCtx) return;
+    [0, 0.25].forEach(t => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      o.frequency.value = 660; g.gain.value = 0.2;
+      o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.18);
+    });
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function fmt(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  const digits = s => String(s || '').replace(/\D/g, '');
+  // An item is "out" when the kitchen ticked it, or when it is a bar item (no kitchen step)
+  const sent = (o, k) => !!(o.items[k] && o.items[k].bar) || o.checked.indexOf(k) !== -1;
+
+  // Serving number is matched exactly first; otherwise the end of the receipt / order number
+  function visible() {
+    const q = digits($('q').value);
+    if (!q) return orders;
+    const exact = orders.filter(o => digits(o.servingNo) === q);
+    if (exact.length) return exact;
+    return orders.filter(o => digits(o.id).endsWith(q) || digits(o.orderNo).endsWith(q));
+  }
+
+  // Stale-response guard: a refresh that STARTED before our last tap was saved is ignored,
+  // so a tapped order can never flash back onto the screen.
+  let lastAckAt = 0;
+  function wstart() { pending++; }
+  function wend() { pending--; lastAckAt = Date.now(); }
+
+  function load() {
+    if (loading) return;
+    loading = true;
+    const startedAt = Date.now();
+    google.script.run
+      .withSuccessHandler(list => {
+        loading = false; connBad = false;
+        if (pending > 0 || startedAt < lastAckAt) return;
+        orders = list;
+        const ready = new Set();
+        orders.forEach(o => o.items.forEach((_, k) => {
+          const isOut = o.status === 'READY' || sent(o, k);
+          if (isOut && (o.servedItems || []).indexOf(k) === -1) ready.add(o.id + ':' + k);
+        }));
+        if (knownReady !== null && [...ready].some(key => !knownReady.has(key))) beep();
+        knownReady = ready;
+        render();
+      })
+      .withFailureHandler(() => { loading = false; connBad = true; })
+      .getCounterOrders();
+  }
+
+  // mode: 'ready' = finished order, 'partial' = items the kitchen already sent from an unfinished order,
+  //       'prep' = items still being cooked
+  function card(o, mode) {
+    const sv = o.servedItems || [];
+    const isSent = k => sent(o, k);
+    const isServed = k => sv.indexOf(k) !== -1;
+    const nItems = o.items.length;
+    const sentN = o.items.filter((_, k) => isSent(k)).length;
+    const servedN = o.items.filter((_, k) => isServed(k)).length;
+    const allServed = nItems > 0 && servedN === nItems;
+    const idxs = o.items.map((_, k) => k).filter(k => mode === 'ready' ? true : mode === 'partial' ? isSent(k) : !isSent(k));
+    const toServe = idxs.filter(k => isSent(k) && !isServed(k)).length;
+    const badge = o.servingNo ? `<div class="srv">SERVING # ${esc(o.servingNo)}</div>` : '';
+    const serv = mode === 'partial' ? badge : `
+        ${badge}
+        <div class="srvrow">
+          <input class="sin" data-id="${esc(o.id)}" inputmode="numeric" placeholder="Serving #" value="${esc(o.servingNo)}"
+            onkeydown="if(event.key==='Enter')saveServing('${esc(o.id)}')">
+          <button onclick="saveServing('${esc(o.id)}')">${o.servingNo ? 'Update' : 'Assign'}</button>
+        </div>`;
+    const button = mode === 'ready'
+      ? (allServed
+          ? `<button class="serve" onclick="serve('${esc(o.id)}')">SERVED - CLOSE</button>`
+          : `<button class="wait" disabled>Cross out all items to close</button>`)
+      : mode === 'partial'
+        ? `<button class="serve" onclick="serveReadyItems('${esc(o.id)}')">SERVE READY ITEMS (${toServe})</button>`
+        : `<button class="wait" disabled>Still in kitchen</button>`;
+    const since = mode === 'ready' ? (o.readyAt || o.created) : o.created;
+    return `
+      <div class="card ${mode === 'prep' ? 'prep' : ''}" data-since="${since}" data-ready="${mode === 'ready' ? 1 : 0}">
+        <div class="head"><span>#${esc(o.id)}</span><span class="timer"></span></div>
+        <div class="sub">${esc(o.dining || '')}${o.orderNo ? ' &middot; Order ' + esc(o.orderNo) : ''}${mode === 'partial' ? ' &middot; PARTIAL, rest still cooking' : ''}</div>
+        <div class="prog">Ready ${sentN}/${nItems} &middot; Served ${servedN}/${nItems}</div>
+        ${serv}
+        <div class="items">
+          ${idxs.map(k => { const i = o.items[k]; return `
+            <div class="line ${isServed(k) ? 'checked' : ''} ${(!isSent(k) && !isServed(k)) ? 'locked' : ''}" ${(!isSent(k) && !isServed(k)) ? '' : `onclick="toggleServed('${esc(o.id)}', ${k})"`}>
+              <div class="item"><span class="box">${isServed(k) ? '&#10003;' : ''}</span><b>${i.qty}x</b>${esc(i.name)}${isSent(k) && !isServed(k) ? (i.bar ? '<span class="sent bar">BAR</span>' : '<span class="sent">FROM KITCHEN</span>') : ''}${(!isSent(k) && !isServed(k)) ? '<span class="cooking">IN KITCHEN</span>' : ''}</div>
+              ${i.mods.filter(Boolean).map(m => `<div class="mod">+ ${esc(m)}</div>`).join('')}
+              ${i.note ? `<div class="inote">Note: ${esc(i.note)}</div>` : ''}
+            </div>`; }).join('')}
+        </div>
+        ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+        ${button}
+      </div>`;
+  }
+
+  function hasReadyItems(o) {
+    return o.items.some((_, k) => sent(o, k) && (o.servedItems || []).indexOf(k) === -1);
+  }
+
+  function render() {
+    const ae = document.activeElement;
+    const keep = (ae && ae.classList && ae.classList.contains('sin'))
+      ? { id: ae.dataset.id, v: ae.value, s: ae.selectionStart } : null;
+    const readyCards = [], prepCards = [];
+    visible().forEach(o => {
+      if (o.status === 'READY') readyCards.push({ o, mode: 'ready', t: o.readyAt || o.created });
+      else {
+        if (hasReadyItems(o)) readyCards.push({ o, mode: 'partial', t: o.created });
+        if (o.items.some((_, k) => !sent(o, k))) prepCards.push({ o, mode: 'prep', t: o.created });
+      }
+    });
+    readyCards.sort((a, b) => a.t - b.t);
+    prepCards.sort((a, b) => a.t - b.t);
+    const searching = !!digits($('q').value);
+
+    $('h-ready').textContent = 'Ready to serve (' + readyCards.length + ')';
+    $('h-prep').textContent = 'Still in kitchen (' + prepCards.length + ')';
+    $('ready').innerHTML = readyCards.map(x => card(x.o, x.mode)).join('');
+    $('prep').innerHTML = prepCards.map(x => card(x.o, x.mode)).join('');
+
+    const er = $('e-ready'), ep = $('e-prep');
+    er.style.display = readyCards.length ? 'none' : 'block';
+    er.textContent = searching ? 'No ready order matches that number' : 'Nothing waiting to be served';
+    ep.style.display = prepCards.length ? 'none' : 'block';
+    ep.textContent = searching ? 'No match in the kitchen' : 'Kitchen is clear';
+    if (keep) {
+      const n = document.querySelector('input.sin[data-id="' + CSS.escape(keep.id) + '"]');
+      if (n) { n.value = keep.v; n.focus(); try { n.setSelectionRange(keep.s, keep.s); } catch (e) {} }
+    }
+    tick();
+  }
+
+  function tick() {
+    const now = Date.now();
+    document.querySelectorAll('.card').forEach(c => {
+      const age = now - Number(c.dataset.since);
+      c.querySelector('.timer').textContent = fmt(age);
+      if (c.dataset.ready === '1') {
+        c.classList.toggle('warn', age >= WARN_MIN * 60000 && age < LATE_MIN * 60000);
+        c.classList.toggle('late', age >= LATE_MIN * 60000);
+      }
+    });
+  }
+
+  function toggleServed(id, k) {
+    const o = orders.find(x => x.id === id);
+    if (!o) return;
+    o.servedItems = o.servedItems || [];
+    const on = o.servedItems.indexOf(k) === -1;
+    if (on && !sent(o, k)) { flash('Not out of the kitchen yet'); return; }
+    if (on) o.servedItems.push(k); else o.servedItems.splice(o.servedItems.indexOf(k), 1);
+    render();
+    wstart();
+    google.script.run
+      .withSuccessHandler(ok => { wend(); if (!ok) load(); })
+      .withFailureHandler(() => { wend(); load(); })
+      .setItemServed(id, k, on);
+  }
+
+  function serveReadyItems(id) {
+    const o = orders.find(x => x.id === id);
+    if (!o) return;
+    const sv = o.servedItems = o.servedItems || [];
+    const idxs = o.items.map((_, k) => k).filter(k => sent(o, k) && sv.indexOf(k) === -1);
+    if (!idxs.length) return;
+    idxs.forEach(k => sv.push(k));
+    render();
+    lastServed = null; lastItems = { id, idxs };
+    showToast('#' + id + ': ' + idxs.length + ' item(s) served');
+    wstart();
+    google.script.run
+      .withSuccessHandler(() => { wend(); })
+      .withFailureHandler(() => { wend(); load(); })
+      .setItemsServed(id, idxs, true);
+  }
+
+  let flashTimer = null;
+  function flash(msg) {
+    const f = $('flash'); f.textContent = msg; f.style.display = 'block';
+    clearTimeout(flashTimer); flashTimer = setTimeout(() => { f.style.display = 'none'; }, 5000);
+  }
+
+  function saveServing(id) {
+    const inp = document.querySelector('input.sin[data-id="' + CSS.escape(id) + '"]');
+    if (!inp) return;
+    const val = digits(inp.value);
+    const other = val && orders.find(o => o.id !== id && digits(o.servingNo) === val);
+    if (other) { flash('Serving # ' + val + ' is already on order #' + other.id); return; }
+    const o = orders.find(x => x.id === id);
+    if (o) o.servingNo = val;
+    render();
+    wstart();
+    google.script.run
+      .withSuccessHandler(res => {
+        wend();
+        if (!res || !res.ok) { flash(res && res.usedBy ? 'Serving # ' + val + ' is already on order #' + res.usedBy : 'Could not save, try again'); }
+        load();
+      })
+      .withFailureHandler(() => { wend(); flash('Connection problem, try again'); load(); })
+      .setServingNo(id, val);
+  }
+
+  function serve(id) {
+    const o = orders.find(x => x.id === id);
+    if (!o) return false;
+    const sv = o.servedItems || [];
+    if (!o.items.every((_, k) => sv.indexOf(k) !== -1)) {
+      flash('Cross out all items on #' + id + ' first');
+      return false;
+    }
+    orders = orders.filter(x => x.id !== id);
+    render();
+    lastServed = id; lastItems = null;
+    showToast('#' + id + ' served');
+    wstart();
+    google.script.run
+      .withSuccessHandler(ok => { wend(); if (!ok) load(); })
+      .withFailureHandler(() => { wend(); load(); })
+      .markServed(id);
+    return true;
+  }
+
+  function showToast(text) {
+    $('toast-text').textContent = text;
+    $('toast').style.display = 'flex';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').style.display = 'none'; lastServed = null; lastItems = null; }, 8000);
+  }
+
+  $('undo').onclick = function () {
+    if (lastItems) {
+      const { id, idxs } = lastItems; lastItems = null;
+      $('toast').style.display = 'none';
+      const o = orders.find(x => x.id === id);
+      if (o) { o.servedItems = (o.servedItems || []).filter(k => idxs.indexOf(k) === -1); render(); }
+      wstart();
+      google.script.run
+        .withSuccessHandler(() => { wend(); load(); })
+        .withFailureHandler(() => { wend(); load(); })
+        .setItemsServed(id, idxs, false);
+      return;
+    }
+    if (!lastServed) return;
+    const id = lastServed; lastServed = null;
+    $('toast').style.display = 'none';
+    wstart();
+    google.script.run
+      .withSuccessHandler(() => { wend(); load(); })
+      .withFailureHandler(() => { wend(); load(); })
+      .undoServed(id);
+  };
+
+  $('q').addEventListener('input', render);
+  $('q').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const hits = visible().filter(o => o.status === 'READY' || hasReadyItems(o));
+    if (digits($('q').value) && hits.length === 1) {
+      let done = true;
+      if (hits[0].status === 'READY') done = serve(hits[0].id); else serveReadyItems(hits[0].id);
+      if (done) { $('q').value = ''; render(); }
+    }
+  });
+  $('clear').onclick = () => { $('q').value = ''; render(); $('q').focus(); };
+
+  // Ask Loyverse for new receipts in its own loop, so reading orders never waits for it
+  function poll() {
+    if (polling) return;
+    polling = true;
+    google.script.run
+      .withSuccessHandler(r => {
+        polling = false;
+        if (r) { lastPoll = r.last || lastPoll; pollError = r.error || ''; if (r.polled) load(); }
+      })
+      .withFailureHandler(() => { polling = false; connBad = true; })
+      .pollNow();
+  }
+
+  function updateStatus() {
+    const el = document.getElementById('status');
+    if (connBad) { el.textContent = 'Connection problem, retrying...'; el.style.color = '#ef5350'; return; }
+    if (pollError) { el.textContent = 'Loyverse error, retrying...'; el.style.color = '#ef5350'; return; }
+    const age = lastPoll ? Math.round((Date.now() - lastPoll) / 1000) : null;
+    el.textContent = age === null ? 'Connecting...' : 'Loyverse checked ' + age + 's ago';
+    el.style.color = (age !== null && age > 30) ? '#ef5350' : '';
+  }
+
+  load();
+  poll();
+  setInterval(load, REFRESH_MS);
+  setInterval(poll, 5000);
+  setInterval(tick, 1000);
+  setInterval(updateStatus, 1000);
+</script>
+</body>
+</html>
